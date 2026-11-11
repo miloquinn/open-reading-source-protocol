@@ -100,6 +100,15 @@ def main():
                 raw = response.read()
                 return json.loads(raw) if raw else None, response.headers
 
+        def get_bytes(path, status=200):
+            try:
+                response = urlopen(Request(base + path), timeout=5)
+            except HTTPError as error:
+                response = error
+            with response:
+                check(response.status == status, "Expected image HTTP status")
+                return response.read(), response.headers
+
         def replace(value):
             incoming = project / "library.incoming"
             incoming.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
@@ -137,13 +146,45 @@ def main():
                 "Generated source passes actual HTTP probe",
             )
             book = "/api/v1/books/original-book"
+            listing, _ = get("/api/v1/search?q=Give")
+            entry = listing["items"][0]
+            artwork = entry["cover"]
+            check(
+                artwork["url"] == base + "/assets/covers/sample-cover.png"
+                and entry["coverUrl"] == artwork["url"],
+                "Search advertises an absolute compatible cover",
+            )
+            check(
+                artwork["type"] == "image/png"
+                and artwork["width"] == artwork["height"] == 96,
+                "Cover declares its media type and dimensions",
+            )
+            raw, headers = get_bytes("/assets/covers/sample-cover.png")
+            check(
+                raw[:8] == b"\x89PNG\r\n\x1a\n"
+                and len(raw) > 64
+                and headers["Content-Type"] == "image/png"
+                and headers.get("Set-Cookie") is None,
+                "Cover bytes are anonymously served as the declared image",
+            )
+            detail, _ = get(book)
+            check(
+                detail["cover"] == artwork,
+                "Search and detail agree on the cover",
+            )
+            library = json.loads(before)
+            library["books"][0]["cover"]["width"] = 95
+            replace(library)
+            get("/api/v1/search?q=Give", 503)
+            library["books"][0]["cover"]["width"] = 96
+            replace(library)
             first, etags = get(book + "/updates")
             contracts.validator("updates", "UpdateState").validate(first)
             get(book + "/updates", 304, {"If-None-Match": etags["ETag"]})
             library = json.loads(before)
-            library["books"][0]["chapters"][0]["content"] = (
-                "修订后的原创文字，章节数量保持不变。"
-            )
+            library["books"][0]["chapters"][0][
+                "content"
+            ] = "修订后的原创文字，章节数量保持不变。"
             replace(library)
             changed, _ = get(book + "/updates")
             check(

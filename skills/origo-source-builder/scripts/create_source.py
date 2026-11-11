@@ -6,9 +6,40 @@ import argparse
 import json
 import re
 import shutil
+import struct
+import zlib
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
+SAMPLE_COVER_SIZE = 96
+
+
+def _chunk(tag, payload):
+    checksum = zlib.crc32(tag + payload) & 0xFFFFFFFF
+    return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", checksum)
+
+
+def _sample_cover():
+    rows = bytearray()
+    for y in range(SAMPLE_COVER_SIZE):
+        rows.append(0)
+        for x in range(SAMPLE_COVER_SIZE):
+            shade = (x + y) * 12 // (SAMPLE_COVER_SIZE * 2)
+            if x < 10:
+                rows.extend((70 + shade, 74 + shade, 62 + shade))
+            elif 18 <= x < 26 and 20 <= y < 76:
+                rows.extend((150 - shade, 96 - shade, 82 - shade))
+            else:
+                rows.extend((236 - shade, 230 - shade, 214 - shade))
+    header = struct.pack(
+        ">IIBBBBB", SAMPLE_COVER_SIZE, SAMPLE_COVER_SIZE, 8, 2, 0, 0, 0
+    )
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", header)
+        + _chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+        + _chunk(b"IEND", b"")
+    )
 
 
 def contract_root():
@@ -58,6 +89,12 @@ def create_source(destination, source_id, name):
                 "id": "original-book",
                 "title": "Give reading a little time",
                 "author": "Original sample",
+                "cover": {
+                    "file": "sample-cover.png",
+                    "type": "image/png",
+                    "width": SAMPLE_COVER_SIZE,
+                    "height": SAMPLE_COVER_SIZE,
+                },
                 "chapters": [
                     {
                         "id": "first-page",
@@ -78,6 +115,8 @@ def create_source(destination, source_id, name):
     (destination / "library.json").write_text(
         json.dumps(library, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    (destination / "covers").mkdir()
+    (destination / "covers/sample-cover.png").write_bytes(_sample_cover())
     (destination / ".gitignore").write_text(
         "__pycache__/\n*.pyc\n.venv/\n.env\n", encoding="utf-8"
     )
@@ -92,6 +131,9 @@ def create_source(destination, source_id, name):
         "`--public-origin https://books.example.org`. Direct HTTPS uses `--tls-cert /secure/fullchain.pem --tls-key /secure/private.pem` together. "
         "Public HTTPS is recommended; local HTTP remains supported. New discovery is `/.well-known/origo-source.json`; the old discovery alias remains available for installed readers. "
         "Keep content outside immutable code releases.\n\n"
+        "Covers live in `covers/`. Declare a book's optional `cover` file in library.json; the starter serves the real "
+        "bytes anonymously from `/assets/covers/...`, derives the media type, and checks declared dimensions against "
+        "the image. Keep each cover under 4 MiB and never expose a URL that needs cookies or anti-hotlink headers.\n\n"
         "Other profiles need implementation before declaration. Bundled reference checks validate the contract fixtures, not this service.\n",
         encoding="utf-8",
     )

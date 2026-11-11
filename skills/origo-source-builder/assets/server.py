@@ -14,6 +14,7 @@ from library import TOKEN, FileLibrary, encode
 
 PROTOCOL_VERSION = "1.6"
 CATALOG_PAGE_SIZE = 200
+ASSET_PREFIX = "/assets/covers/"
 
 
 def public_origin(value):
@@ -53,6 +54,7 @@ def create_server(
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(tls_cert, tls_key)
     library = FileLibrary(library_path)
+    asset_root = Path(library_path).parent / "covers"
     advertised_origin = public_origin(origin) if origin else None
 
     class Handler(BaseHTTPRequestHandler):
@@ -91,6 +93,52 @@ def create_server(
                 {"Allow": "GET"} if status == 405 else None,
             )
 
+        def origin(self):
+            return advertised_origin or (
+                f"{'https' if context else 'http'}://127.0.0.1:"
+                f"{self.server.server_port}"
+            )
+
+        def book_json(self, book):
+            value = dict(book.detail)
+            if book.cover:
+                url = self.origin() + ASSET_PREFIX + book.cover.file
+                value["cover"] = {
+                    "url": url,
+                    "type": book.cover.type,
+                    "width": book.cover.width,
+                    "height": book.cover.height,
+                }
+                value["coverUrl"] = url
+            return value
+
+        def image(self, book):
+            try:
+                root = asset_root.resolve(strict=True)
+                path = (root / book.cover.file).resolve(strict=True)
+                if path.parent != root or not path.is_file():
+                    raise OSError
+                body = path.read_bytes()
+            except OSError:
+                self.error(404, "COVER_NOT_FOUND")
+                return
+            etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+            tags = re.findall(
+                r'(?:W/)?"[^"]*"|\*', self.headers.get("If-None-Match", "")
+            )
+            unchanged = "*" in tags or etag in [tag.removeprefix("W/") for tag in tags]
+            self.send_response(304 if unchanged else 200)
+            self.send_header("ETag", etag)
+            self.send_header("X-Origo-Source-Protocol", PROTOCOL_VERSION)
+            self.send_header("Cache-Control", "public, max-age=300")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            if not unchanged:
+                self.send_header("Content-Type", book.cover.type)
+                self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if not unchanged and self.command != "HEAD":
+                self.wfile.write(body)
+
         def do_POST(self):
             self.error(405, "METHOD_NOT_ALLOWED")
 
@@ -106,19 +154,33 @@ def create_server(
             parsed = urlsplit(self.path)
             query = parse_qs(parsed.query, keep_blank_values=True)
             path = parsed.path
+            if path.startswith(ASSET_PREFIX):
+                name = path[len(ASSET_PREFIX) :]
+                book = next(
+                    (
+                        candidate
+                        for candidate in snapshot.books.values()
+                        if candidate.cover and candidate.cover.file == name
+                    ),
+                    None,
+                )
+                if book is None:
+                    self.error(404, "COVER_NOT_FOUND")
+                else:
+                    self.image(book)
+                return
             if path in (
                 "/.well-known/origo-source.json",
                 "/.well-known/open-reading-source.json",
             ):
-                base = (
-                    advertised_origin
-                    or f"{'https' if context else 'http'}://127.0.0.1:{self.server.server_port}"
-                )
+                base = self.origin()
                 self.reply(
                     {
-                        "protocol": "open-reading-source"
-                        if path.endswith("/open-reading-source.json")
-                        else "origo-source",
+                        "protocol": (
+                            "open-reading-source"
+                            if path.endswith("/open-reading-source.json")
+                            else "origo-source"
+                        ),
                         "protocolVersion": PROTOCOL_VERSION,
                         "id": snapshot.source_id,
                         "name": snapshot.name,
@@ -170,7 +232,7 @@ def create_server(
                     reverse=True,
                 )
                 items = [
-                    book.detail
+                    self.book_json(book)
                     for book in books
                     if not term
                     or term.casefold()
@@ -201,7 +263,7 @@ def create_server(
                 return
             book = snapshot.books[book_id]
             if len(parts) == 4:
-                self.reply(book.detail)
+                self.reply(self.book_json(book))
                 return
             if len(parts) == 5 and parts[4] == "updates":
                 self.reply(book.updates)

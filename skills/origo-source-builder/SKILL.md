@@ -42,6 +42,7 @@ core and only the relevant OEP when adding a profile:
 - OEP-0005: additions, corrections, deletion/reordering, catalog version pinning.
 - OEP-0006: images, recorded audio, expiration and public request hints.
 - OEP-0007: multiple named rankings and pagination snapshots.
+- OEP-0008: anonymous book covers, declared image type and dimensions.
 
 These `references/orsp/` files are included in the downloadable bundle from
 the canonical protocol repository. Never invent a second field contract.
@@ -59,6 +60,11 @@ count alone is insufficient. OEP-0005 text versions hash exact UTF-8 content;
 media revisions and publication file checksums have separate semantics. Reject
 stale catalogVersion with 409 before considering conditional 304 responses.
 Image/audio delivery must not expose cookies, credentials or a reader's session.
+Book lists and detail should carry the same optional `cover` object with an
+absolute URL that works in an anonymous GET; keep `coverUrl` compatible. Proxy or
+cache anti-hotlink images instead of publishing a URL that needs a Referer or a
+user session. The starter serves declared local cover files from `covers/` and
+verifies their media type, dimensions and size.
 
 Keep source adaptation server-side and operate on the user's authorized content.
 Public core reading is independent of Origo Account, purchases and reader sync.

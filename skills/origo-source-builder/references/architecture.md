@@ -17,6 +17,12 @@ can change without changing book/chapter identity. Text bodies, ordered image
 resources and recordings have distinct content-version semantics. ETag validates
 one representation, catalogVersion validates a whole catalog snapshot.
 
+Covers are display assets, not part of book identity. Publish a stable anonymous
+URL, declare its media type and dimensions, and serve real image bytes without
+cookies or anti-hotlink requirements. When an upstream image needs protected
+headers, cache or proxy it locally and point the book at the stable copy. A
+failed image must never hide the book or invalidate its metadata.
+
 Use bounded page sizes, cached projections and explicit invalidation. Adding
 workers, queues or extra servers should solve measured demand. Replacing the file
 adapter with PostgreSQL or an upstream adapter should not alter the public wire

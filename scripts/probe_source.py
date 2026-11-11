@@ -44,7 +44,7 @@ class Transport:
             addresses = resolve_public_addresses(parsed.hostname, port)
         return port, addresses
 
-    def get(self, url, *, limit=1024 * 1024):
+    def get(self, url, *, limit=1024 * 1024, accept="application/json"):
         for _ in range(4):
             self.requests += 1
             if self.requests > 20:
@@ -64,7 +64,7 @@ class Transport:
                     (parsed.path or "/") + ("?" + parsed.query if parsed.query else ""),
                     headers={
                         "Host": authority,
-                        "Accept": "application/json",
+                        "Accept": accept,
                         "Accept-Encoding": "identity",
                         "User-Agent": "ORSP-Source-Probe/1.0",
                         "X-Origo-Source-Protocol": "1.6",
@@ -131,11 +131,15 @@ def probe(discovery_url, *, transport=None):
             ValueError,
         ) as error:
             check["issues"] = [
-                str(error)
-                if isinstance(error, ProbeError)
-                else "Network policy or name resolution rejected this target"
-                if isinstance(error, RegistryError)
-                else type(error).__name__
+                (
+                    str(error)
+                    if isinstance(error, ProbeError)
+                    else (
+                        "Network policy or name resolution rejected this target"
+                        if isinstance(error, RegistryError)
+                        else type(error).__name__
+                    )
+                )
             ]
             return None
 
@@ -180,6 +184,80 @@ def probe(discovery_url, *, transport=None):
             )
     if isinstance(candidate, dict) and isinstance(candidate.get("id"), str):
         book_id = candidate["id"]
+
+        def check_cover(book):
+            artwork = book.get("cover")
+            legacy = book.get("coverUrl")
+            if artwork is None and legacy is None:
+                report.setdefault("advisories", []).append(
+                    "No cover is advertised on the sampled list surface; readers "
+                    "fall back to a generated image."
+                )
+                return
+            check = {"endpoint": "cover", "issues": []}
+            report["checks"].append(check)
+            url = artwork.get("url") if isinstance(artwork, dict) else None
+            url = url or legacy
+            if (
+                not isinstance(url, str)
+                or urlsplit(url).scheme not in ("http", "https")
+                or not urlsplit(url).hostname
+            ):
+                check["issues"] = ["Cover URL must be an absolute HTTP(S) URL"]
+                return
+            if isinstance(artwork, dict):
+                for key in ("width", "height"):
+                    value = artwork.get(key)
+                    if key in artwork and (
+                        not isinstance(value, int)
+                        or isinstance(value, bool)
+                        or value < 1
+                    ):
+                        check["issues"] = [f"Cover {key} must be a positive integer"]
+                        return
+            try:
+                status, headers, data = transport.get(
+                    url, limit=2 * 1024 * 1024, accept="image/*"
+                )
+                check["status"] = status
+                if status != 200:
+                    raise ProbeError(f"Expected HTTP 200, received {status}")
+                content_type = (
+                    headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                )
+                check["contentType"] = content_type
+                check["bytes"] = len(data)
+                if not content_type.startswith("image/"):
+                    raise ProbeError("Cover response is not an image")
+                if (
+                    isinstance(artwork, dict)
+                    and artwork.get("type")
+                    and artwork["type"].lower() != content_type
+                ):
+                    raise ProbeError("Declared cover type differs from the response")
+                head = data[:1024].lstrip().lower()
+                if head.startswith(b"<!doctype") or b"<html" in head:
+                    raise ProbeError("Cover response is an HTML page")
+            except (
+                ProbeError,
+                RegistryError,
+                OSError,
+                http.client.HTTPException,
+                ValueError,
+            ) as error:
+                check["issues"] = [
+                    (
+                        str(error)
+                        if isinstance(error, ProbeError)
+                        else (
+                            "Network policy or name resolution rejected this target"
+                            if isinstance(error, RegistryError)
+                            else type(error).__name__
+                        )
+                    )
+                ]
+
+        check_cover(candidate)
         path = "v1/books/" + quote(book_id, safe="")
         detail = api(path, model="Book")
         if detail and detail.get("id") != book_id:
@@ -238,7 +316,8 @@ def probe(discovery_url, *, transport=None):
                     )
     report["limitations"] = [
         "One book/chapter and one ranking page were sampled; advertised capabilities are not full acceptance.",
-        "No media bytes downloaded, no write requests, no credentials, and no book bodies retained.",
+        "One declared cover was downloaded for type and placeholder checks; chapter media bytes were not downloaded, "
+        "no write requests were made, no credentials were used, and no book bodies were retained.",
     ]
     return report
 
