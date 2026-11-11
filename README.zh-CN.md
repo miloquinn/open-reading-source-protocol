@@ -138,6 +138,7 @@ HTML 正文应被视为不可信输入，客户端在渲染前应进行清理。
 SPECIFICATION.md                规范性协议说明
 OEP-0001-discovery.md           历史 ORSP 1.1 发现能力提案与兼容性分析
 OEP-0007-rankings.md            ORSP 1.6 多榜单能力提案与兼容性分析
+OEP-0008-covers.md              ORSP 1.6 可选匿名书籍封面提案
 SPECIFICATION.zh-CN.md          简体中文协议翻译
 openapi.yaml                    OpenAPI 3.1 接口定义
 schemas/discovery.schema.json   发现文档 JSON Schema
@@ -145,6 +146,7 @@ examples/dart_server.dart       可运行的 Dart 参考书源
 examples/origo-source.json 发现文档示例
 tool/conformance_test.dart      端到端核心一致性测试
 tool/discovery_conformance_test.dart Discovery Profile 一致性测试
+tool/cover_checks.dart          两套测试共用的有界匿名封面检查
 GOVERNANCE.zh-CN.md             协议变更与发布治理
 ECOSYSTEM.zh-CN.md              适配器与联邦书源目录架构
 registry/                       非官方 Registry 参考格式与工具
@@ -204,6 +206,7 @@ ORSP 面向原创内容、公共领域内容以及已获得合法授权的内容
 1.6 候选整合文字/图文、章节更新、EPUB、图片序列、录音听书和多榜单。新增能力按需声明，
 旧 1.x 接口与源/书籍/章节 ID 保持兼容。媒体实验配置见 [OEP-0006](OEP-0006-media-reading.md)，
 多榜单提案使用 [OEP-0007](OEP-0007-rankings.md)，避免与已有注册表诊断 OEP-0003 重号。
+书籍封面见 [OEP-0008](OEP-0008-covers.md)。
 
 [书源升级指南](docs/source-upgrade-guide.zh-CN.md) 给出字段、缓存、过期地址刷新、
 客户端接入边界与测试步骤。[Schema 索引](docs/Schema.md) 和 [API 索引](docs/api.md)
@@ -219,6 +222,13 @@ python scripts/probe_source.py https://books.example.org/.well-known/origo-sourc
 检查工具只读取并输出结构诊断，不保存书籍正文；采样通过不代表所有作品与客户端播放均已验收。
 用户提供的书源仍声明 1.1，升级需由源作者部署；[本轮检查](docs/source-audit-2026-10-13.md)
 已记录核心可访问与缺少正文 title 的具体问题。
+
+## 书籍封面
+
+[OEP-0008](OEP-0008-covers.md) 增加可选的 `cover` 对象，包含匿名图片 URL、媒体类型和
+像素尺寸。原有 `coverUrl` 继续有效；阅读器优先使用 `cover`，其次使用 `coverUrl`，
+只有封面缺失或实际加载、解码失败时才查询详情。需要防盗链或令牌保护的书源必须自行代理
+图片，不能要求阅读器携带凭据或额外请求头。
 
 ## 元源搭建 Skill
 

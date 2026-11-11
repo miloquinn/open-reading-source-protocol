@@ -79,4 +79,4 @@ condiciones de un servicio ni distribuir obras sin autorización.
 
 Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para colaborar. Licencia [MIT](LICENSE).
 
-[ORSP 1.6 reading profiles](OEP-0006-media-reading.md) · [Upgrade guide](docs/source-upgrade-guide.zh-CN.md) · [Reference validation](scripts/validate_reading_profiles.py)
+[ORSP 1.6 reading profiles](OEP-0006-media-reading.md) · [ORSP 1.6 covers](OEP-0008-covers.md) · [Upgrade guide](docs/source-upgrade-guide.zh-CN.md) · [Reference validation](scripts/validate_reading_profiles.py)

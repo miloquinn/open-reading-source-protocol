@@ -26,8 +26,11 @@ jobs:
         run: >-
           dart format --output=none --set-exit-if-changed
           examples/dart_server.dart tool/conformance_test.dart
+          tool/discovery_conformance_test.dart tool/cover_checks.dart
       - name: Analyze Dart implementation
-        run: dart analyze examples/dart_server.dart tool/conformance_test.dart
+        run: >-
+          dart analyze examples/dart_server.dart tool/conformance_test.dart
+          tool/discovery_conformance_test.dart tool/cover_checks.dart
       - name: Validate schemas, examples, and OpenAPI
         run: python scripts/validate_contracts.py
       - name: Validate EPUB and draft comment extensions

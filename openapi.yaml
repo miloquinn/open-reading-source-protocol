@@ -3,8 +3,8 @@ info:
   title: Origo Source Protocol
   version: '1.6'
   description: 'ORSP 1.6 candidate: Core Reading, Discovery and Rankings, with optional
-    OEP-0006 image/audio representations. EPUB and chapter updates have separate companion
-    OpenAPI documents.'
+    OEP-0006 image/audio representations and OEP-0008 covers. EPUB and chapter updates
+    have separate companion OpenAPI documents.'
   license:
     name: MIT
     identifier: MIT
@@ -501,6 +501,8 @@ components:
           type: integer
           description: 'Optional legacy reader bridge: text 8, image sequence 64,
             remote audio 32.'
+        cover:
+          $ref: '#/components/schemas/Cover'
     SearchPage:
       type: object
       additionalProperties: true
@@ -925,3 +927,30 @@ components:
         contentVersion:
           type: string
           pattern: ^[a-f0-9]{64}$
+    Cover:
+      type: object
+      description: An anonymous-fetchable cover image. Clients prefer cover over coverUrl
+        and treat a cover failure as a display fallback, not a metadata failure.
+      additionalProperties: true
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          format: uri
+          pattern: ^https?://
+          description: Absolute HTTP(S) image URL, directly fetchable with an anonymous
+            GET without Cookie or Authorization credentials.
+        type:
+          type: string
+          pattern: ^image/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$
+          description: Image media type; when present, it must agree with the media
+            type portion of the response Content-Type, ignoring optional parameters.
+        width:
+          type: integer
+          minimum: 1
+          description: Positive image width in pixels when present.
+        height:
+          type: integer
+          minimum: 1
+          description: Positive image height in pixels when present.

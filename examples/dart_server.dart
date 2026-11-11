@@ -5,6 +5,14 @@ import 'dart:io';
 const protocolVersion = '1.6';
 const maxCatalogPageSize = 200;
 final _opaqueIdPattern = RegExp(r'^[A-Za-z0-9._~-]{1,200}$');
+final _coverAssets = <String, List<int>>{
+  '/assets/covers/protocol-garden.png': base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mO4leNDEmIY1TCqYfhqAABFKJIQSp4TsAAAAABJRU5ErkJggg==',
+  ),
+  '/assets/covers/river-of-pages.png': base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mPwadlHEmIY1TCqYfhqAAAkv44QN5OyyQAAAABJRU5ErkJggg==',
+  ),
+};
 
 class ReferenceSourceServer {
   HttpServer? _server;
@@ -65,6 +73,11 @@ class ReferenceSourceServer {
 
     final path = request.uri.path;
     final segments = request.uri.pathSegments;
+    final cover = _coverAssets[path];
+    if (cover != null) {
+      _sendImage(request, cover);
+      return;
+    }
     if (path == '/.well-known/origo-source.json' ||
         path == '/.well-known/open-reading-source.json') {
       _sendJson(request, 200, {
@@ -153,7 +166,7 @@ class ReferenceSourceServer {
         return;
       }
       if (segments.length == 4) {
-        _sendJson(request, 200, book.metadata);
+        _sendJson(request, 200, _bookMetadata(book));
         return;
       }
       if (segments.length == 5 && segments[4] == 'chapters') {
@@ -213,7 +226,7 @@ class ReferenceSourceServer {
               .toLowerCase()
               .contains(normalizedQuery),
         )
-        .map((book) => book.metadata)
+        .map(_bookMetadata)
         .toList();
     final pageItems = _page(matches, pagination);
     _sendJson(request, 200, {
@@ -226,7 +239,7 @@ class ReferenceSourceServer {
   }
 
   void _discover(HttpRequest request) {
-    final items = books.values.map((book) => book.metadata).toList();
+    final items = books.values.map(_bookMetadata).toList();
     final latest = [...items]
       ..sort((a, b) => '${b['updatedAt']}'.compareTo('${a['updatedAt']}'));
     _sendJson(request, 200, {
@@ -284,7 +297,7 @@ class ReferenceSourceServer {
     final items = _page(
       matches,
       pagination,
-    ).map((book) => book.metadata).toList(growable: false);
+    ).map(_bookMetadata).toList(growable: false);
     _sendJson(request, 200, {
       'items': items,
       'page': pagination.page,
@@ -314,7 +327,7 @@ class ReferenceSourceServer {
           'Ranking references unknown book: ${placement.bookId}',
         );
       }
-      items.add(placement.toJson(rank: index + 1, book: book.metadata));
+      items.add(placement.toJson(rank: index + 1, book: _bookMetadata(book)));
     }
 
     _sendJson(request, 200, {
@@ -428,6 +441,27 @@ class ReferenceSourceServer {
       ..close();
   }
 
+  void _sendImage(HttpRequest request, List<int> bytes) {
+    final response = request.response;
+    response
+      ..statusCode = HttpStatus.ok
+      ..headers.contentType = ContentType('image', 'png')
+      ..headers.set(HttpHeaders.cacheControlHeader, 'public, max-age=3600')
+      ..add(bytes)
+      ..close();
+  }
+
+  Map<String, Object> _bookMetadata(BookData book) {
+    final cover = book.cover.toJson(baseUri);
+    return {
+      ...book.metadata,
+      'cover': cover,
+      'coverUrl': baseUri
+          .resolve('assets/covers/${book.cover.fileName}?legacy=1')
+          .toString(),
+    };
+  }
+
   String _etag(String value) {
     var hash = 0x811c9dc5;
     for (final byte in utf8.encode(value)) {
@@ -465,8 +499,25 @@ class Pagination {
 class BookData {
   final Map<String, Object> metadata;
   final List<ChapterData> chapters;
+  final BookCover cover;
 
-  const BookData(this.metadata, this.chapters);
+  const BookData(this.metadata, this.chapters, {required this.cover});
+}
+
+class BookCover {
+  final String fileName;
+  final String type;
+  final int width;
+  final int height;
+
+  const BookCover(this.fileName, this.type, this.width, this.height);
+
+  Map<String, Object> toJson(Uri baseUri) => {
+    'url': baseUri.resolve('assets/covers/$fileName').toString(),
+    'type': type,
+    'width': width,
+    'height': height,
+  };
 }
 
 class ChapterData {
@@ -562,6 +613,7 @@ const books = <String, BookData>{
         '当发现、搜索、目录和正文都有了共同语言，每位开发者都能种下自己的故事。',
       ),
     ],
+    cover: BookCover('protocol-garden.png', 'image/png', 16, 16),
   ),
   'river-of-pages': BookData(
     {
@@ -579,6 +631,7 @@ const books = <String, BookData>{
       ChapterData('source', '源头', 1, '每一条繁华的河流，都从一个可以验证的小源头开始。'),
       ChapterData('distance', '向远方', 2, '当规则稳定、道路开放，故事便会流向更多读者。'),
     ],
+    cover: BookCover('river-of-pages.png', 'image/png', 16, 16),
   ),
 };
 

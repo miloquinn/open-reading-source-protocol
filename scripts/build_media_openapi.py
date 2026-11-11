@@ -15,6 +15,45 @@ NAMES = {
     "AudioContent": "AudioChapterContent",
 }
 
+COVER_SCHEMA = {
+    "type": "object",
+    "description": (
+        "An anonymous-fetchable cover image. Clients prefer cover over coverUrl "
+        "and treat a cover failure as a display fallback, not a metadata failure."
+    ),
+    "additionalProperties": True,
+    "required": ["url"],
+    "properties": {
+        "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://",
+            "description": (
+                "Absolute HTTP(S) image URL, directly fetchable with an anonymous "
+                "GET without Cookie or Authorization credentials."
+            ),
+        },
+        "type": {
+            "type": "string",
+            "pattern": "^image/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$",
+            "description": (
+                "Image media type; when present, it must agree with the media type "
+                "portion of the response Content-Type, ignoring optional parameters."
+            ),
+        },
+        "width": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Positive image width in pixels when present.",
+        },
+        "height": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Positive image height in pixels when present.",
+        },
+    },
+}
+
 
 def components():
     definitions = json.loads(
@@ -47,7 +86,9 @@ def main():
             )
         ],
     }
+    schemas["Cover"] = COVER_SCHEMA
     schemas["Book"]["properties"].update(
+        cover={"$ref": "#/components/schemas/Cover"},
         mediaKind={
             "type": "string",
             "minLength": 1,
@@ -61,7 +102,7 @@ def main():
     )
     api["info"]["description"] = (
         "ORSP 1.6 candidate: Core Reading, Discovery and Rankings, "
-        "with optional OEP-0006 image/audio representations. "
+        "with optional OEP-0006 image/audio representations and OEP-0008 covers. "
         "EPUB and chapter updates have separate companion OpenAPI documents."
     )
     path.write_text(

@@ -73,4 +73,4 @@ ORSP는 창작물, 퍼블릭 도메인 및 정식 허가를 받은 콘텐츠를 
 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요. 이 저장소는
 [MIT](LICENSE) 라이선스를 사용합니다.
 
-[ORSP 1.6 reading profiles](OEP-0006-media-reading.md) · [Upgrade guide](docs/source-upgrade-guide.zh-CN.md) · [Reference validation](scripts/validate_reading_profiles.py)
+[ORSP 1.6 reading profiles](OEP-0006-media-reading.md) · [ORSP 1.6 covers](OEP-0008-covers.md) · [Upgrade guide](docs/source-upgrade-guide.zh-CN.md) · [Reference validation](scripts/validate_reading_profiles.py)

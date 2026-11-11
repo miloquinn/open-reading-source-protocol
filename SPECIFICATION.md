@@ -238,6 +238,33 @@ unrecognized value to `unknown`. For operational enums such as `contentType`, a
 client MUST report that the representation is unsupported rather than guessing
 how to interpret it.
 
+### 4.5 Book covers
+
+A book MAY include an optional `cover` object and retains the existing optional
+`coverUrl` string. `coverUrl` remains fully valid for compatibility with
+existing sources and readers.
+
+`cover` has a required `url` member and optional `type`, `width`, and `height`
+members. `url` MUST be an absolute HTTP(S) image URL. `type`, when present, MUST
+be an image media type and MUST agree with the media type portion of the response
+`Content-Type` (ignoring optional parameters). `width` and `height`, when
+present, MUST be positive integers in pixels. Sources SHOULD
+provide both dimensions so clients can reserve layout space before an image
+loads.
+
+Clients MUST use this display fallback order: `cover`, then `coverUrl`, then the
+cover from a fresh detail response, then a generated or placeholder image. For
+search, list, discovery, browse, and ranking surfaces, a client SHOULD try the
+cover metadata in that same response first. It MAY fetch detail only when that
+response has no usable `cover` or `coverUrl`, or an actual image load or decode
+fails. A missing `width` or `height` alone MUST NOT trigger the detail fallback.
+
+A cover load, decode, or metadata failure MUST NOT make the book metadata
+unusable or remove the book from a result. Clients MUST bound cover retries,
+redirects, bytes, decoded pixels, concurrency, and memory or disk caches. Cached
+cover responses MUST remain associated with the source and book they belong to;
+a late response for one book MUST NOT overwrite another book's cover.
+
 ## 5. HTTP behavior
 
 - Core endpoints use `GET` and MUST be safe and idempotent.
@@ -283,6 +310,26 @@ new endpoint, capability, or protocol version. HTTP validators and normal
 `304 Not Modified` semantics still apply; a refresh request is not a guarantee
 that the representation changed.
 
+### 5.2 Cover delivery
+
+A cover URL MUST be directly fetchable with an anonymous `GET` without a
+`Cookie` or `Authorization` credential and MUST return a 2xx response whose
+`Content-Type` is an image media type. It MUST NOT resolve to a login page, an
+HTML placeholder, or an anti-hotlink URL that requires a client to infer a
+Referer, token, cookie, or other extra header. A source that needs anti-hotlink
+or token protection MUST proxy or cache the image itself and publish a stable
+anonymous delivery URL.
+
+Cover fetches follow the redirect rules in this section: at most five redirects
+per request, HTTP(S) targets only, no silent HTTPS-to-HTTP downgrade, and no
+credential or private-header forwarding to a different origin. A cover response
+that violates these rules is unusable for display.
+
+Cover images SHOULD provide an `ETag` or suitable `Cache-Control`/
+`Last-Modified` headers. Clients MUST apply bounded cache and retry policies.
+They MUST NOT retry indefinitely, and a cover cache entry MUST be keyed so that
+a delayed response cannot overwrite a different source or book.
+
 ## 6. Search
 
 Endpoint relation:
@@ -308,6 +355,12 @@ Response:
       "title": "Example Book",
       "author": "Example Author",
       "description": "A short description",
+      "cover": {
+        "url": "https://books.example.org/covers/1001.jpg",
+        "type": "image/jpeg",
+        "width": 600,
+        "height": 900
+      },
       "coverUrl": "https://books.example.org/covers/1001.jpg",
       "categories": ["Fiction"],
       "status": "completed",
@@ -330,7 +383,8 @@ source-defined but SHOULD be deterministic for an unchanged dataset and query.
 
 Book objects MUST include `id` and `title`. Other members are optional.
 `language`, when present, MUST be a BCP 47 tag. `status` is one of `ongoing`,
-`completed`, `hiatus`, or `unknown`.
+`completed`, `hiatus`, or `unknown`. `cover`, when present, follows Section 4.5
+and is preferred over the compatible `coverUrl` fallback.
 
 ## 7. Curated discovery (optional)
 
@@ -554,7 +608,9 @@ GET v1/books/{bookId}
 
 The response uses the same book object as search and MAY provide a longer
 description or additional optional metadata. Existing member meanings MUST be
-identical in search and detail responses.
+identical in search and detail responses. When a detail response supplies a
+usable `cover`, clients MAY use it after the cover from the originating list or
+search response is missing or fails to load or decode.
 
 ## 12. Chapter catalog
 
@@ -725,6 +781,11 @@ redirect loops, decompression bombs, and unexpectedly large images or content.
 Whether private-network sources are allowed is a client policy decision and
 SHOULD be explicit to the user.
 
+Cover URLs and image responses are untrusted input. Clients MUST apply the same
+SSRF, redirect, byte, pixel, decode, and credential-isolation limits as for
+other remote assets. They MUST NOT add a user's session credential or cookies
+to a cover request.
+
 Web-facing sources are responsible for an appropriate CORS policy. CORS is not
 required for native clients.
 
@@ -738,7 +799,8 @@ An implementation claiming `ORSP 1.6 Core Reading` conformance MUST:
 1. implement discovery and all four core capabilities;
 2. satisfy the normative requirements in this document;
 3. pass the official core conformance suite for the claimed version;
-4. disclose optional extension capabilities separately.
+4. disclose optional extension capabilities separately;
+5. ensure every emitted `cover` object satisfies Sections 4.5 and 5.2.
 
 An implementation claiming `ORSP 1.6 Discovery` conformance MUST additionally
 implement and advertise `discover`, `categories`, and `browse`, and pass the

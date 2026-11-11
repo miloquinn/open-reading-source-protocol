@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../examples/dart_server.dart';
+import 'cover_checks.dart';
 
 Future<void> main() async {
   final server = ReferenceSourceServer();
   final baseUri = await server.start(port: 0);
   final client = HttpClient();
+  final coverCache = <String, CoverFetch>{};
   var checks = 0;
 
   void check(bool condition, String message) {
@@ -83,9 +85,8 @@ Future<void> main() async {
       'operatorName is present and non-empty',
     );
     check(
-      Uri.parse(
-        discoveryJson['contactUrl'] as String,
-      ).scheme.startsWith('http'),
+      Uri.parse(discoveryJson['contactUrl'] as String).scheme
+          .startsWith('http'),
       'contactUrl is an absolute HTTP(S) URL',
     );
     check(
@@ -104,6 +105,13 @@ Future<void> main() async {
     check(
       (discoverSections.first as Map)['id'] == 'featured',
       'discover section IDs are stable',
+    );
+    await checkBookCovers(
+      client,
+      discoverSections.expand((section) => ((section as Map)['items'] as List)),
+      'discover',
+      check,
+      cache: coverCache,
     );
 
     final categories = await request(client, apiBase.resolve('v1/categories'));
@@ -126,6 +134,13 @@ Future<void> main() async {
       (latestItems.first as Map)['id'] == 'river-of-pages',
       'latest browse ordering is deterministic',
     );
+    await checkBookCovers(
+      client,
+      latestItems,
+      'browse',
+      check,
+      cache: coverCache,
+    );
 
     final categoryBrowse = await request(
       client,
@@ -137,6 +152,13 @@ Future<void> main() async {
     check(
       (categoryBrowseItems.single as Map)['id'] == 'protocol-garden',
       'category browse uses category IDs unchanged',
+    );
+    await checkBookCovers(
+      client,
+      categoryBrowseItems,
+      'category browse',
+      check,
+      cache: coverCache,
     );
 
     final rankingCollection = await request(
@@ -183,6 +205,13 @@ Future<void> main() async {
       ((rankingItems1.single as Map)['book'] as Map)['id'] == 'protocol-garden',
       'ranking entries wrap the shared book model',
     );
+    await checkBookCovers(
+      client,
+      rankingItems1.map((item) => (item as Map)['book']),
+      'ranking',
+      check,
+      cache: coverCache,
+    );
     check(rankingJson1['hasMore'] == true, 'ranking page reports hasMore');
     check(
       rankingJson1['snapshotId'] is String,
@@ -205,6 +234,13 @@ Future<void> main() async {
       'ranking pages share one snapshot identifier',
     );
     check(rankingJson2['hasMore'] == false, 'last ranking page');
+    await checkBookCovers(
+      client,
+      rankingItems2.map((item) => (item as Map)['book']),
+      'ranking',
+      check,
+      cache: coverCache,
+    );
 
     final searchPage1 = await request(
       client,
@@ -220,6 +256,13 @@ Future<void> main() async {
     check(searchJson1['pageSize'] == 1, 'search reports requested capacity');
     check(searchJson1['total'] == 2, 'search total is correct');
     check(searchJson1['hasMore'] == true, 'search hasMore is correct');
+    await checkBookCovers(
+      client,
+      searchJson1['items'] as List,
+      'search',
+      check,
+      cache: coverCache,
+    );
 
     final searchPage2 = await request(
       client,
@@ -228,6 +271,13 @@ Future<void> main() async {
     final searchJson2 = searchPage2.json as Map<String, dynamic>;
     check((searchJson2['items'] as List).length == 1, 'second search page');
     check(searchJson2['hasMore'] == false, 'last search page');
+    await checkBookCovers(
+      client,
+      searchJson2['items'] as List,
+      'search',
+      check,
+      cache: coverCache,
+    );
 
     final detail = await request(
       client,
@@ -235,6 +285,13 @@ Future<void> main() async {
     );
     check(detail.status == 200, 'detail returns 200');
     check((detail.json as Map)['id'] == 'protocol-garden', 'detail ID');
+    await checkBookCovers(
+      client,
+      [detail.json],
+      'detail',
+      check,
+      cache: coverCache,
+    );
     final etag = detail.headers.value(HttpHeaders.etagHeader);
     check(etag != null && etag.isNotEmpty, 'detail provides ETag');
 
@@ -341,10 +398,105 @@ Future<void> main() async {
       '405 includes Allow',
     );
 
+    await checkCoverFetchBounds(check);
     stdout.writeln('ORSP conformance checks passed: $checks');
   } finally {
     client.close(force: true);
     await server.close();
+  }
+}
+
+Future<void> checkCoverFetchBounds(void Function(bool, String) check) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final base = Uri(
+    scheme: 'http',
+    host: server.address.address,
+    port: server.port,
+    path: '/',
+  );
+  server.listen((request) async {
+    final response = request.response;
+    switch (request.uri.path) {
+      case '/stall':
+        response.headers.contentType = ContentType('image', 'png');
+        response.add(const [0x89, 0x50, 0x4e, 0x47]);
+        await response.flush();
+        return;
+      case '/oversized':
+        response.headers.contentType = ContentType('image', 'png');
+        response.add(List<int>.filled(1024, 0x89));
+        await response.close();
+        return;
+      case '/oversized-redirect':
+        response
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, '/oversized')
+          ..add(List<int>.filled(1024, 0x89));
+        await response.close();
+        return;
+      case '/redirect-loop':
+        response
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, '/redirect-loop');
+        await response.close();
+        return;
+      default:
+        response.statusCode = HttpStatus.notFound;
+        await response.close();
+    }
+  });
+
+  final client = HttpClient();
+  Future<void> expectFailure(
+    String label,
+    String expectedMessage,
+    Future<CoverFetch> Function() action,
+  ) async {
+    Object? error;
+    try {
+      await action();
+    } catch (caught) {
+      error = caught;
+    }
+    check(error != null, '$label terminates with a failure');
+    check(
+      error is StateError && '${error.message}'.contains(expectedMessage),
+      '$label fails with the expected bounded-cover error',
+    );
+  }
+
+  try {
+    await expectFailure(
+      'stalled cover body',
+      'cover read timed out',
+      () => fetchCover(
+        client,
+        base.resolve('stall'),
+        readTimeout: const Duration(milliseconds: 100),
+      ),
+    );
+    await expectFailure(
+      'oversized cover body',
+      'cover exceeds 32 bytes',
+      () => fetchCover(client, base.resolve('oversized'), maxBytes: 32),
+    );
+    await expectFailure(
+      'oversized redirect body',
+      'cover exceeds 32 bytes',
+      () => fetchCover(
+        client,
+        base.resolve('oversized-redirect'),
+        errorBytes: 32,
+      ),
+    );
+    await expectFailure(
+      'redirect loop',
+      'cover exceeds 2 redirects',
+      () => fetchCover(client, base.resolve('redirect-loop'), maxRedirects: 2),
+    );
+  } finally {
+    client.close(force: true);
+    await server.close(force: true);
   }
 }
 

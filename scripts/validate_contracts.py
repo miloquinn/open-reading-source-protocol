@@ -93,6 +93,38 @@ def main() -> None:
 
     openapi = yaml.safe_load((ROOT / "openapi.yaml").read_text(encoding="utf-8"))
     validate_spec(openapi)
+    components = openapi["components"]
+    cover = {
+        "url": "https://books.example.org/covers/1001.jpg",
+        "type": "image/jpeg",
+        "width": 600,
+        "height": 900,
+    }
+    cover_validator = Draft202012Validator(
+        components["schemas"]["Cover"], format_checker=FormatChecker()
+    )
+    cover_validator.validate(cover)
+    for invalid_cover in (
+        {**cover, "type": "text/html"},
+        {**cover, "type": None},
+        {**cover, "url": None},
+        {**cover, "width": 0},
+        {**cover, "height": -1},
+    ):
+        if cover_validator.is_valid(invalid_cover):
+            raise AssertionError("Expected invalid cover fixture")
+
+    book_validator = Draft202012Validator(
+        {"$ref": "#/components/schemas/Book", "components": components},
+        format_checker=FormatChecker(),
+    )
+    book_validator.validate({"id": "book-1001", "title": "Example", "cover": cover})
+    for invalid_book in (
+        {"id": "book-1001", "title": "Example", "cover": None},
+        {"id": "book-1001", "title": "Example", "cover": {**cover, "height": 0}},
+    ):
+        if book_validator.is_valid(invalid_book):
+            raise AssertionError("Expected invalid book cover fixture")
 
     print("ORSP contract validation passed")
 

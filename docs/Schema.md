@@ -11,6 +11,7 @@ ORSP 全称为 Origo Source Protocol，属于 Origo X 元源生态。
 | --- | --- | --- |
 | 发现文档、能力、contentTypes | `schemas/discovery.schema.json` | `scripts/validate_contracts.py` |
 | 书籍、文字正文、目录、榜单 | `openapi.yaml` | Dart 核心套件、`scripts/validate_reading_profiles.py` |
+| 书籍封面 `cover` / `coverUrl` | `openapi.yaml` 的 `Cover` 与 `Book` | Dart 核心套件的匿名封面检查、OEP-0008 |
 | 图片、音频与公开请求提示 | `schemas/media-reading.schema.json` | `scripts/build_media_openapi.py` 生成核心 OpenAPI 的媒体组件 |
 | 更新状态、目录快照、逐章版本 | `schemas/chapter-updates.schema.json` | `scripts/build_chapter_updates_openapi.py` → `chapter-updates.openapi.yaml` |
 | EPUB、评论与段评草案 | `schemas/creator-extensions.schema.json` | `scripts/build_creator_openapi.py` → `extensions.openapi.yaml` |

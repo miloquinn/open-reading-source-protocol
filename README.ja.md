@@ -74,4 +74,4 @@ ORSP は、オリジナル、パブリックドメイン、または正規に許
 貢献方法は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。ライセンスは
 [MIT](LICENSE) です。
 
-[ORSP 1.6 reading profiles](OEP-0006-media-reading.md) · [Upgrade guide](docs/source-upgrade-guide.zh-CN.md) · [Reference validation](scripts/validate_reading_profiles.py)
+[ORSP 1.6 reading profiles](OEP-0006-media-reading.md) · [ORSP 1.6 covers](OEP-0008-covers.md) · [Upgrade guide](docs/source-upgrade-guide.zh-CN.md) · [Reference validation](scripts/validate_reading_profiles.py)

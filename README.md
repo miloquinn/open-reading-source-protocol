@@ -109,11 +109,13 @@ ORSP-compatible reader. Android emulators should use `http://10.0.2.2:8787`.
 SPECIFICATION.md              Normative protocol specification
 OEP-0001-discovery.md         Historical ORSP 1.1 discovery proposal and compatibility analysis
 OEP-0007-rankings.md          ORSP 1.6 multiple-ranking proposal and compatibility analysis
+OEP-0008-covers.md            ORSP 1.6 optional anonymous book-cover proposal
 openapi.yaml                  OpenAPI 3.1 API description
 schemas/discovery.schema.json Discovery-document JSON Schema
 examples/dart_server.dart     Runnable reference source
 tool/conformance_test.dart    End-to-end core conformance checks
 tool/discovery_conformance_test.dart Discovery Profile conformance checks
+tool/cover_checks.dart        Bounded anonymous cover checks used by both suites
 GOVERNANCE.md                 Protocol change and release process
 ECOSYSTEM.md                  Adapter and federated registry architecture
 registry/                     Non-official registry reference format and tools
@@ -176,6 +178,7 @@ The 1.6 candidate brings together text/illustrated chapters, chapter updates,
 EPUB publications, image sequences, recorded audio and multiple rankings.
 Optional profiles preserve existing 1.x endpoint and identity semantics.
 See [OEP-0006](OEP-0006-media-reading.md), [OEP-0007 rankings](OEP-0007-rankings.md),
+[OEP-0008 covers](OEP-0008-covers.md),
 the [source upgrade guide](docs/source-upgrade-guide.zh-CN.md),
 [Schema index](docs/Schema.md) and [API index](docs/api.md).
 OEP-0007 avoids a collision with the existing registry-diagnostics OEP-0003.
@@ -192,6 +195,15 @@ EPUB. Its real HTTP tests cover media expiry, ranges, body corrections and
 ranking snapshots. The bounded, read-only probe reports structure without
 retaining chapter bodies. Sampled compatibility does not prove every asset or
 physical-device playback. Protocol updates do not deploy third-party sources.
+
+## Book covers
+
+[OEP-0008](OEP-0008-covers.md) adds an optional `cover` object with an anonymous
+image URL, media type, and pixel dimensions. Existing `coverUrl` values remain
+valid; readers prefer `cover`, then `coverUrl`, and may consult detail only
+when the cover is absent or actually fails to load or decode. Sources that need
+anti-hotlink or token protection must proxy the image rather than requiring
+reader credentials or extra headers.
 
 ## Source builder Skill
 

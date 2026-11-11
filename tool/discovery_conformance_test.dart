@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../examples/dart_server.dart';
+import 'cover_checks.dart';
 
 Future<void> main() async {
   final server = ReferenceSourceServer();
   final baseUri = await server.start(port: 0);
   final client = HttpClient();
+  final coverCache = <String, CoverFetch>{};
   var checks = 0;
 
   void check(bool condition, String message) {
@@ -24,9 +26,9 @@ Future<void> main() async {
       manifest.statusCode == HttpStatus.ok,
       'discovery document returns 200',
     );
-    final discovery =
-        jsonDecode(await utf8.decoder.bind(manifest).join())
-            as Map<String, dynamic>;
+    final discovery = jsonDecode(
+      await utf8.decoder.bind(manifest).join(),
+    ) as Map<String, dynamic>;
     final capabilities = (discovery['capabilities'] as List)
         .cast<String>()
         .toSet();
@@ -48,6 +50,15 @@ Future<void> main() async {
           ),
       'discover returns a non-empty section',
     );
+    if (sections is List) {
+      await checkBookCovers(
+        client,
+        sections.expand((section) => ((section as Map)['items'] as List)),
+        'discover',
+        check,
+        cache: coverCache,
+      );
+    }
 
     final categories = await _json(client, apiBase.resolve('v1/categories'));
     final categoryItems = categories['items'];
@@ -70,6 +81,9 @@ Future<void> main() async {
     );
     final books = browse['items'];
     check(books is List && books.isNotEmpty, 'category browse returns a book');
+    if (books is List) {
+      await checkBookCovers(client, books, 'browse', check, cache: coverCache);
+    }
     check(
       browse['page'] == 1 && browse['pageSize'] == 1,
       'browse honors pagination',
